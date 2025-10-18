@@ -239,7 +239,9 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
       let errorMessage = "Failed to deploy smart account";
       
       if (err instanceof Error) {
-        if (err.message.includes("insufficient funds") || err.message.includes("insufficient balance")) {
+        if (err.message.includes("Unauthorized") || err.message.includes("401")) {
+          errorMessage = "Bundler service unavailable. Pimlico may not support Monad Testnet yet. You can still create wallets and use them once bundler support is available.";
+        } else if (err.message.includes("insufficient funds") || err.message.includes("insufficient balance")) {
           errorMessage = "Insufficient funds for deployment. Please add MON to your signer address.";
         } else if (err.message.includes("network") || err.message.includes("fetch")) {
           errorMessage = "Network error. Please check your connection and try again.";

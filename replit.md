@@ -213,6 +213,14 @@ The application follows security best practices:
 3. **Import functionality**: Restore your wallet by importing the private key
 4. **In-memory only**: Keys exist only during the active session
 
+## Known Limitations
+
+⚠️ **Current Limitations**:
+- **Pimlico Bundler Support**: Monad Testnet may not yet be fully supported by Pimlico's bundler service. Wallet creation works perfectly, but deployment may fail with "Unauthorized" errors until Pimlico adds full support for this network.
+- **Workaround**: Users can create and export their wallets now, and deploy them later when bundler support is available.
+- **Alternative**: Manual deployment can be implemented by directly calling the factory contract once the network is ready.
+- This is a testnet-only application - never use with real funds or mainnet assets.
+
 ## Future Roadmap
 
 ### Phase 2: Voting Contract Integration

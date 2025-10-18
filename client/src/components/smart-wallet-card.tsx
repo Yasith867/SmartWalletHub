@@ -204,9 +204,14 @@ export function SmartWalletCard() {
               <>
                 <Alert className="bg-info/10 border-info/30 text-info-foreground">
                   <AlertCircle className="h-4 w-4 text-info" />
-                  <AlertDescription className="text-sm">
-                    <strong>Next Step:</strong> Deploy your smart account to start using it.
-                    Make sure your signer address has testnet MON for gas fees.
+                  <AlertDescription className="text-sm space-y-2">
+                    <p>
+                      <strong>Next Step:</strong> Deploy your smart account to start using it.
+                    </p>
+                    <p className="text-xs">
+                      Note: Bundler deployment via Pimlico may not be available yet for Monad Testnet.
+                      Your wallet is created and can be imported later when bundler support is ready.
+                    </p>
                   </AlertDescription>
                 </Alert>
                 <Button
@@ -224,7 +229,7 @@ export function SmartWalletCard() {
                   ) : (
                     <>
                       <Rocket className="mr-2 h-5 w-5" />
-                      Deploy Smart Account
+                      Try Deploy
                     </>
                   )}
                 </Button>
