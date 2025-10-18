@@ -1,0 +1,231 @@
+Prerequisites
+Install Node.js v18 or later.
+Install Yarn, npm, or another package manager.
+
+1. Install the toolkit
+
+npm install @metamask/delegation-toolkit
+
+2. (Optional) Install the contracts
+
+forge install metamask/delegation-framework@v1.3.0
+
+
+Create a Hybrid smart account with an Account signer
+
+example.ts
+
+import { publicClient } from "./client.ts"
+import { account } from "./signer.ts";
+import { 
+  Implementation, 
+  toMetaMaskSmartAccount,
+} from "@metamask/delegation-toolkit";
+
+const smartAccount = await toMetaMaskSmartAccount({
+  client: publicClient,
+  implementation: Implementation.Hybrid,
+  deployParams: [account.address, [], [], []],
+  deploySalt: "0x",
+  signer: { account },
+});
+
+client.ts
+
+import { http, createPublicClient } from "viem";
+import { sepolia as chain } from "viem/chains";
+
+const transport = http(); 
+export const publicClient = createPublicClient({ 
+  transport, 
+  chain, 
+});
+
+
+signer.ts
+
+import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
+
+const privateKey = generatePrivateKey(); 
+export const account = privateKeyToAccount(privateKey);
+
+
+Deploy with the first user operation
+
+
+example.ts
+
+import { bundlerClient, smartAccount } from "./config.ts";
+import { parseEther } from "viem";
+
+// Appropriate fee per gas must be determined for the specific bundler being used.
+const maxFeePerGas = 1n;
+const maxPriorityFeePerGas = 1n;
+
+const userOperationHash = await bundlerClient.sendUserOperation({
+  account: smartAccount,
+  calls: [
+    {
+      to: "0x1234567890123456789012345678901234567890",
+      value: parseEther("1")
+    }
+  ],
+  maxFeePerGas,
+  maxPriorityFeePerGas
+});
+
+
+config.ts
+
+import { createPublicClient, http } from "viem";
+import { createBundlerClient } from "viem/account-abstraction";
+import { sepolia as chain } from "viem/chains";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { 
+  Implementation, 
+  toMetaMaskSmartAccount,
+} from "@metamask/delegation-toolkit";
+
+
+const publicClient = createPublicClient({
+  chain,
+  transport: http()
+});
+
+const privateKey = generatePrivateKey(); 
+const account = privateKeyToAccount(privateKey);
+
+export const smartAccount = await toMetaMaskSmartAccount({
+  client: publicClient,
+  implementation: Implementation.Hybrid,
+  deployParams: [account.address, [], [], []],
+  deploySalt: "0x",
+  signer: { account },
+});
+
+export const bundlerClient = createBundlerClient({
+  client: publicClient,
+  transport: http("https://public.pimlico.io/v2/11155111/rpc")
+});
+
+
+Send a user operation
+
+example.ts
+
+import { bundlerClient, smartAccount } from "./config.ts";
+import { parseEther } from "viem";
+
+// Appropriate fee per gas must be determined for the specific bundler being used.
+const maxFeePerGas = 1n;
+const maxPriorityFeePerGas = 1n;
+
+const userOperationHash = await bundlerClient.sendUserOperation({
+  account: smartAccount,
+  calls: [
+    {
+      to: "0x1234567890123456789012345678901234567890",
+      value: parseEther("1")
+    }
+  ],
+  maxFeePerGas,
+  maxPriorityFeePerGas
+});
+
+
+config.ts
+
+
+import { createPublicClient, http } from "viem";
+import { createBundlerClient } from "viem/account-abstraction";
+import { sepolia as chain } from "viem/chains";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { 
+  Implementation, 
+  toMetaMaskSmartAccount,
+} from "@metamask/delegation-toolkit";
+
+
+const publicClient = createPublicClient({
+  chain,
+  transport: http()
+});
+
+const privateKey = generatePrivateKey(); 
+const account = privateKeyToAccount(privateKey);
+
+export const smartAccount = await toMetaMaskSmartAccount({
+  client: publicClient,
+  implementation: Implementation.Hybrid,
+  deployParams: [account.address, [], [], []],
+  deploySalt: "0x",
+  signer: { account },
+});
+
+export const bundlerClient = createBundlerClient({
+  client: publicClient,
+  transport: http("https://public.pimlico.io/v2/11155111/rpc")
+});
+
+
+Send a gasless transaction
+
+example.ts
+
+import { bundlerClient, smartAccount, paymasterClient } from "./config.ts";
+import { parseEther } from "viem";
+
+// Appropriate fee per gas must be determined for the specific bundler being used.
+const maxFeePerGas = 1n;
+const maxPriorityFeePerGas = 1n;
+
+const userOperationHash = await bundlerClient.sendUserOperation({
+  account: smartAccount,
+  calls: [
+    {
+      to: "0x1234567890123456789012345678901234567890",
+      value: parseEther("1")
+    }
+  ],
+  maxFeePerGas,
+  maxPriorityFeePerGas,
+  paymaster: paymasterClient,
+});
+
+config.ts
+
+import { createPublicClient, createPaymasterClient, http } from "viem";
+import { createBundlerClient } from "viem/account-abstraction";
+import { sepolia as chain } from "viem/chains";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { 
+  Implementation, 
+  toMetaMaskSmartAccount,
+} from "@metamask/delegation-toolkit";
+
+
+const publicClient = createPublicClient({
+  chain,
+  transport: http()
+});
+
+const privateKey = generatePrivateKey(); 
+const account = privateKeyToAccount(privateKey);
+
+export const smartAccount = await toMetaMaskSmartAccount({
+  client: publicClient,
+  implementation: Implementation.Hybrid,
+  deployParams: [account.address, [], [], []],
+  deploySalt: "0x",
+  signer: { account },
+});
+
+export const bundlerClient = createBundlerClient({
+  client: publicClient,
+  transport: http("https://api.pimlico.io/v2/11155111/rpc")
+});
+
+export const paymasterClient = createPaymasterClient({
+  // You can use the paymaster of your choice
+  transport: http("https://api.pimlico.io/v2/11155111/rpc")
+});

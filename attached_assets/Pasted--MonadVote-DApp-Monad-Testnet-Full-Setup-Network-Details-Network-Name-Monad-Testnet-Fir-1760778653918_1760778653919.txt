@@ -1,0 +1,502 @@
+
+MonadVote DApp – Monad Testnet Full Setup
+
+Network Details
+
+Network Name: Monad Testnet
+
+First implement user to crate smart accounts
+
+RPC URL: https://testnet-rpc.monad.xyz/
+
+Chain ID: 10143
+
+Currency Symbol: MON
+
+Explorer URL: https://testnet.monadexplorer.com/
+
+1. Tech Stack
+
+Frontend (Next.js 14 + TypeScript):
+
+React 18 / Next.js 14 (app router)
+
+TypeScript
+
+TailwindCSS + ShadCN UI for components
+
+Framer Motion for animations
+
+Radix UI for accessibility
+
+React Hook Form + Zod for validation
+
+Lucide Icons
+
+Light/Dark mode toggle
+
+Blockchain / Backend:
+
+Solidity 0.8+ smart contracts
+
+Monad Testnet
+
+Gasless transactions via Pimlico Paymaster
+
+Hybrid Smart Account (Hybrid = signer wallet + smart account)
+
+Viem for contract interactions
+
+Permissionless SDK for smart accounts
+
+Testing / Dev Tools:
+
+Hardhat / Foundry for smart contract deployment
+
+Vitest / Jest for testing
+
+Etherscan/Monad Explorer for transaction tracking
+
+2. Hybrid Smart Account Architecture
+
+Hybrid Smart Account:
+
+Purpose: Users can interact gaslessly (via Paymaster) and sign transactions themselves.
+
+Components:
+
+Account Signer: Wallet private key or MetaMask account.
+
+Smart Account: Contract wallet deployed via permissionless/accounts.
+
+Paymaster: Pimlico gasless transaction provider.
+
+Flow:
+
+User connects wallet → creates or loads Hybrid Smart Account.
+
+Smart Account can deploy automatically if not deployed.
+
+Voting / Proposal creation transactions are sent via bundler + paymaster or signed directly.
+
+3. Project Structure
+/src
+  /app
+    /create
+      page.tsx               # CreateProposal
+    /main
+      page.tsx               # ProposalList
+  /components
+    /providers
+      SmartAccountProvider.tsx
+    ProposalCard.tsx
+    ProposalList.tsx
+    ProposalDetailsModal.tsx
+    DarkModeToggle.tsx
+  /lib
+    chain.ts                 # Monad chain config
+    contract.ts              # ABI & Contract address
+    pimlico.ts               # Bundler & paymaster clients
+    viem.ts                  # Viem public client
+  /hooks
+    useWeb3.ts
+    useToast.ts
+  /styles
+    globals.css
+  /types
+    index.ts
+.env.local                   # Private keys & API keys
+
+4. Environment Variables
+NEXT_PUBLIC_WALLET_PRIVATE_KEY=0xYOUR_PRIVATE_KEY
+NEXT_PUBLIC_PIMLICO_KEY=pim_XXXXXXX
+NEXT_PUBLIC_RPC_URL=https://testnet-rpc.monad.xyz/
+NEXT_PUBLIC_CHAIN_ID=10143
+NEXT_PUBLIC_ENTRYPOINT_ADDRESS=0xEntryPointAddress
+NEXT_PUBLIC_CONTRACT_ADDRESS=0xYourContractAddress
+
+5. Chain & Viem Setup
+// src/lib/viem.ts
+import { createPublicClient, http } from 'viem';
+import { chain } from 'viem';
+
+export const publicClient = createPublicClient({
+  chain: {
+    id: 10143,
+    name: 'Monad Testnet',
+    network: 'monad-testnet',
+    nativeCurrency: { name: 'MON', symbol: 'MON', decimals: 18 },
+    rpcUrls: { default: { http: ['https://testnet-rpc.monad.xyz/'] } },
+    blockExplorers: { default: { name: 'Monad Explorer', url: 'https://testnet.monadexplorer.com/' } },
+    testnet: true,
+  },
+  transport: http('https://testnet-rpc.monad.xyz/'),
+});
+
+6. Hybrid Smart Account Provider
+'use client';
+
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { SmartAccount, toSmartAccount } from 'permissionless/accounts';
+import { privateKeyToAccount } from 'viem/accounts';
+import { publicClient } from '@/lib/viem';
+import { NEXT_PUBLIC_ENTRYPOINT_ADDRESS } from '@/lib/constants';
+
+type SmartAccountContextType = {
+  smartAccountSigner: SmartAccount<any> | null;
+  isSmartAccountReady: boolean;
+};
+
+const SmartAccountContext = createContext<SmartAccountContextType | null>(null);
+
+export const SmartAccountProvider = ({ children }: { children: ReactNode }) => {
+  const [smartAccountSigner, setSmartAccountSigner] = useState<SmartAccount<any> | null>(null);
+  const [isSmartAccountReady, setIsSmartAccountReady] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const privateKey = process.env.NEXT_PUBLIC_WALLET_PRIVATE_KEY!;
+        const signer = privateKeyToAccount(privateKey as `0x${string}`);
+        const smartAccount = await toSmartAccount(publicClient, {
+          signer,
+          entryPoint: NEXT_PUBLIC_ENTRYPOINT_ADDRESS!,
+        });
+
+        setSmartAccountSigner(smartAccount);
+
+        if (!(await smartAccount.isDeployed())) {
+          await smartAccount.deploy();
+        }
+
+        setIsSmartAccountReady(true);
+      } catch (err) {
+        console.error('Smart Account setup failed', err);
+      }
+    })();
+  }, []);
+
+  return (
+    <SmartAccountContext.Provider value={{ smartAccountSigner, isSmartAccountReady }}>
+      {children}
+    </SmartAccountContext.Provider>
+  );
+};
+
+export const useSmartAccount = () => {
+  const ctx = useContext(SmartAccountContext);
+  if (!ctx) throw new Error('useSmartAccount must be used inside provider');
+  return ctx;
+};
+
+7. Pimlico Gasless Setup
+// src/lib/pimlico.ts
+import { createPimlicoPaymasterClient } from 'permissionless/clients/pimlico';
+import { monad } from '@/lib/chain';
+
+export const paymasterClient = createPimlicoPaymasterClient({
+  chain: monad,
+  apiKey: process.env.NEXT_PUBLIC_PIMLICO_KEY,
+});
+
+8. Smart Contract Example (Solidity)
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+contract MonadVote {
+    struct Proposal {
+        string title;
+        string description;
+        uint256 upvotes;
+        uint256 downvotes;
+        mapping(address => bool) voters;
+    }
+
+    Proposal[] public proposals;
+
+    function createProposal(string memory title, string memory description) external {
+        Proposal storage p = proposals.push();
+        p.title = title;
+        p.description = description;
+    }
+
+    function vote(uint256 proposalId, bool upvote) external {
+        Proposal storage p = proposals[proposalId];
+        require(!p.voters[msg.sender], "Already voted");
+        p.voters[msg.sender] = true;
+
+        if (upvote) p.upvotes++;
+        else p.downvotes++;
+    }
+
+    function hasVoted(uint256 proposalId, address user) external view returns(bool) {
+        return proposals[proposalId].voters[user];
+    }
+}
+
+
+Deploy via Hardhat or Foundry.
+
+Set NEXT_PUBLIC_CONTRACT_ADDRESS after deployment.
+
+9. Frontend Components
+
+ProposalCard.tsx – Display each proposal + vote buttons
+
+CreateProposal.tsx – Form to create new proposals
+
+ProposalList.tsx – List all proposals
+
+DarkModeToggle.tsx – Light/Dark mode
+
+Toast notifications – transaction success/error
+
+10. References & Docs
+
+Permissionless Smart Accounts: https://github.com/permissionless-eth/permissionless
+
+Viem Docs: https://viem.sh/
+
+Pimlico Paymaster: https://docs.pimlico.io/
+
+TailwindCSS: https://tailwindcss.com/docs
+
+Next.js App Router: https://nextjs.org/docs/app
+
+ShadCN UI: https://ui.shadcn.com/docs
+
+
+Prerequisites
+Install Node.js v18 or later.
+Install Yarn, npm, or another package manager.
+
+1. Install the toolkit
+
+npm install @metamask/delegation-toolkit
+
+2. (Optional) Install the contracts
+
+forge install metamask/delegation-framework@v1.3.0
+
+
+Create a Hybrid smart account with an Account signer
+
+example.ts
+
+import { publicClient } from "./client.ts"
+import { account } from "./signer.ts";
+import { 
+  Implementation, 
+  toMetaMaskSmartAccount,
+} from "@metamask/delegation-toolkit";
+
+const smartAccount = await toMetaMaskSmartAccount({
+  client: publicClient,
+  implementation: Implementation.Hybrid,
+  deployParams: [account.address, [], [], []],
+  deploySalt: "0x",
+  signer: { account },
+});
+
+client.ts
+
+import { http, createPublicClient } from "viem";
+import { sepolia as chain } from "viem/chains";
+
+const transport = http(); 
+export const publicClient = createPublicClient({ 
+  transport, 
+  chain, 
+});
+
+
+signer.ts
+
+import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
+
+const privateKey = generatePrivateKey(); 
+export const account = privateKeyToAccount(privateKey);
+
+
+Deploy with the first user operation
+
+
+example.ts
+
+import { bundlerClient, smartAccount } from "./config.ts";
+import { parseEther } from "viem";
+
+// Appropriate fee per gas must be determined for the specific bundler being used.
+const maxFeePerGas = 1n;
+const maxPriorityFeePerGas = 1n;
+
+const userOperationHash = await bundlerClient.sendUserOperation({
+  account: smartAccount,
+  calls: [
+    {
+      to: "0x1234567890123456789012345678901234567890",
+      value: parseEther("1")
+    }
+  ],
+  maxFeePerGas,
+  maxPriorityFeePerGas
+});
+
+
+config.ts
+
+import { createPublicClient, http } from "viem";
+import { createBundlerClient } from "viem/account-abstraction";
+import { sepolia as chain } from "viem/chains";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { 
+  Implementation, 
+  toMetaMaskSmartAccount,
+} from "@metamask/delegation-toolkit";
+
+
+const publicClient = createPublicClient({
+  chain,
+  transport: http()
+});
+
+const privateKey = generatePrivateKey(); 
+const account = privateKeyToAccount(privateKey);
+
+export const smartAccount = await toMetaMaskSmartAccount({
+  client: publicClient,
+  implementation: Implementation.Hybrid,
+  deployParams: [account.address, [], [], []],
+  deploySalt: "0x",
+  signer: { account },
+});
+
+export const bundlerClient = createBundlerClient({
+  client: publicClient,
+  transport: http("https://public.pimlico.io/v2/11155111/rpc")
+});
+
+
+Send a user operation
+
+example.ts
+
+import { bundlerClient, smartAccount } from "./config.ts";
+import { parseEther } from "viem";
+
+// Appropriate fee per gas must be determined for the specific bundler being used.
+const maxFeePerGas = 1n;
+const maxPriorityFeePerGas = 1n;
+
+const userOperationHash = await bundlerClient.sendUserOperation({
+  account: smartAccount,
+  calls: [
+    {
+      to: "0x1234567890123456789012345678901234567890",
+      value: parseEther("1")
+    }
+  ],
+  maxFeePerGas,
+  maxPriorityFeePerGas
+});
+
+
+config.ts
+
+
+import { createPublicClient, http } from "viem";
+import { createBundlerClient } from "viem/account-abstraction";
+import { sepolia as chain } from "viem/chains";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { 
+  Implementation, 
+  toMetaMaskSmartAccount,
+} from "@metamask/delegation-toolkit";
+
+
+const publicClient = createPublicClient({
+  chain,
+  transport: http()
+});
+
+const privateKey = generatePrivateKey(); 
+const account = privateKeyToAccount(privateKey);
+
+export const smartAccount = await toMetaMaskSmartAccount({
+  client: publicClient,
+  implementation: Implementation.Hybrid,
+  deployParams: [account.address, [], [], []],
+  deploySalt: "0x",
+  signer: { account },
+});
+
+export const bundlerClient = createBundlerClient({
+  client: publicClient,
+  transport: http("https://public.pimlico.io/v2/11155111/rpc")
+});
+
+
+Send a gasless transaction
+
+example.ts
+
+import { bundlerClient, smartAccount, paymasterClient } from "./config.ts";
+import { parseEther } from "viem";
+
+// Appropriate fee per gas must be determined for the specific bundler being used.
+const maxFeePerGas = 1n;
+const maxPriorityFeePerGas = 1n;
+
+const userOperationHash = await bundlerClient.sendUserOperation({
+  account: smartAccount,
+  calls: [
+    {
+      to: "0x1234567890123456789012345678901234567890",
+      value: parseEther("1")
+    }
+  ],
+  maxFeePerGas,
+  maxPriorityFeePerGas,
+  paymaster: paymasterClient,
+});
+
+config.ts
+
+import { createPublicClient, createPaymasterClient, http } from "viem";
+import { createBundlerClient } from "viem/account-abstraction";
+import { sepolia as chain } from "viem/chains";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { 
+  Implementation, 
+  toMetaMaskSmartAccount,
+} from "@metamask/delegation-toolkit";
+
+
+const publicClient = createPublicClient({
+  chain,
+  transport: http()
+});
+
+const privateKey = generatePrivateKey(); 
+const account = privateKeyToAccount(privateKey);
+
+export const smartAccount = await toMetaMaskSmartAccount({
+  client: publicClient,
+  implementation: Implementation.Hybrid,
+  deployParams: [account.address, [], [], []],
+  deploySalt: "0x",
+  signer: { account },
+});
+
+export const bundlerClient = createBundlerClient({
+  client: publicClient,
+  transport: http("https://api.pimlico.io/v2/11155111/rpc")
+});
+
+export const paymasterClient = createPaymasterClient({
+  // You can use the paymaster of your choice
+  transport: http("https://api.pimlico.io/v2/11155111/rpc")
+});
+
+USE THIS - https://api.pimlico.io/v2/10143/rpc?apikey=pim_7s3DQ8rudZmSN52Lv1CYEh
+NEXT_PUBLIC_WALLET_PRIVATE_KEY=0x9700cf7d62c1b0ba4242c93a40007bed796aa6aa997d549563c7d4bc7be0635c
