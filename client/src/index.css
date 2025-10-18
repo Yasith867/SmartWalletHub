@@ -76,6 +76,10 @@
   --chart-4: 38 92% 50%;
   --chart-5: 0 84% 60%;
 
+  --success: 142 76% 45%;
+  --warning: 38 92% 50%;
+  --info: 210 90% 58%;
+
   --font-sans: Inter, sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: 'JetBrains Mono', monospace;
@@ -194,6 +198,10 @@
   --chart-3: 142 76% 55%;
   --chart-4: 38 92% 60%;
   --chart-5: 0 84% 70%;
+
+  --success: 142 76% 55%;
+  --warning: 38 92% 60%;
+  --info: 210 90% 65%;
 
   --shadow-2xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.20);
   --shadow-xs: 0px 1px 3px 0px hsl(0 0% 0% / 0.25);

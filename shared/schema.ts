@@ -1,18 +1,57 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+// Smart Account Schema
+export const smartAccountSchema = z.object({
+  id: z.string(),
+  signerAddress: z.string(),
+  smartAccountAddress: z.string().optional(),
+  isDeployed: z.boolean().default(false),
+  deploymentTxHash: z.string().optional(),
+  createdAt: z.number(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export type SmartAccount = z.infer<typeof smartAccountSchema>;
+
+export const insertSmartAccountSchema = smartAccountSchema.omit({
+  id: true,
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export type InsertSmartAccount = z.infer<typeof insertSmartAccountSchema>;
+
+// Monad Testnet Chain Configuration
+export const monadTestnet = {
+  id: 10143,
+  name: 'Monad Testnet',
+  network: 'monad-testnet',
+  nativeCurrency: {
+    name: 'MON',
+    symbol: 'MON',
+    decimals: 18,
+  },
+  rpcUrls: {
+    default: {
+      http: ['https://testnet-rpc.monad.xyz/'],
+    },
+    public: {
+      http: ['https://testnet-rpc.monad.xyz/'],
+    },
+  },
+  blockExplorers: {
+    default: {
+      name: 'Monad Explorer',
+      url: 'https://testnet.monadexplorer.com/',
+    },
+  },
+  testnet: true,
+} as const;
+
+// Wallet Status Types
+export type WalletStatus = 'not_created' | 'creating' | 'deploying' | 'deployed' | 'error';
+
+export interface WalletInfo {
+  signerAddress: string;
+  smartAccountAddress?: string;
+  status: WalletStatus;
+  deploymentTxHash?: string;
+  error?: string;
+}

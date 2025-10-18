@@ -1,37 +1,56 @@
-import { type User, type InsertUser } from "@shared/schema";
+import { type SmartAccount, type InsertSmartAccount } from "@shared/schema";
 import { randomUUID } from "crypto";
 
-// modify the interface with any CRUD methods
-// you might need
-
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getSmartAccount(id: string): Promise<SmartAccount | undefined>;
+  getSmartAccountBySigner(signerAddress: string): Promise<SmartAccount | undefined>;
+  getSmartAccountByAddress(smartAccountAddress: string): Promise<SmartAccount | undefined>;
+  createSmartAccount(account: InsertSmartAccount): Promise<SmartAccount>;
+  updateSmartAccount(id: string, updates: Partial<SmartAccount>): Promise<SmartAccount | undefined>;
+  getAllSmartAccounts(): Promise<SmartAccount[]>;
 }
 
 export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+  private smartAccounts: Map<string, SmartAccount>;
 
   constructor() {
-    this.users = new Map();
+    this.smartAccounts = new Map();
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getSmartAccount(id: string): Promise<SmartAccount | undefined> {
+    return this.smartAccounts.get(id);
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
+  async getSmartAccountBySigner(signerAddress: string): Promise<SmartAccount | undefined> {
+    return Array.from(this.smartAccounts.values()).find(
+      (account) => account.signerAddress.toLowerCase() === signerAddress.toLowerCase()
     );
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
+  async getSmartAccountByAddress(smartAccountAddress: string): Promise<SmartAccount | undefined> {
+    return Array.from(this.smartAccounts.values()).find(
+      (account) => account.smartAccountAddress?.toLowerCase() === smartAccountAddress.toLowerCase()
+    );
+  }
+
+  async createSmartAccount(insertAccount: InsertSmartAccount): Promise<SmartAccount> {
     const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+    const account: SmartAccount = { ...insertAccount, id };
+    this.smartAccounts.set(id, account);
+    return account;
+  }
+
+  async updateSmartAccount(id: string, updates: Partial<SmartAccount>): Promise<SmartAccount | undefined> {
+    const account = this.smartAccounts.get(id);
+    if (!account) return undefined;
+    
+    const updatedAccount = { ...account, ...updates };
+    this.smartAccounts.set(id, updatedAccount);
+    return updatedAccount;
+  }
+
+  async getAllSmartAccounts(): Promise<SmartAccount[]> {
+    return Array.from(this.smartAccounts.values());
   }
 }
 
