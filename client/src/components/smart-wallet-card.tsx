@@ -14,6 +14,8 @@ export function SmartWalletCard() {
   const [showPrivateKey, setShowPrivateKey] = useState(false);
 
   // Proposals state (local cached list)
+  const { walletInfo, isLoading, error, privateKey, createSmartAccount, resetWallet, signer: contextSigner } = useSmartAccount();
+
   const [proposals, setProposals] = useState<any[]>([]);
   const [balance, setBalance] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -47,17 +49,24 @@ export function SmartWalletCard() {
     };
   }, [walletInfo]);
 
+  const getSignerToUse = async () => {
+    if (contextSigner) return contextSigner;
+    // If MetaMask is available, use BrowserProvider signer
+    if ((window as any).ethereum) {
+      const bp = new ethers.BrowserProvider((window as any).ethereum);
+      await bp.send("eth_requestAccounts", []);
+      return bp.getSigner();
+    }
+    // Fallback to rpc provider signer (read-only in many setups)
+    return (defaultProvider as any).getSigner();
+  };
+
   const handleCreateProposal = async (e: any) => {
     e.preventDefault();
     if (!title.trim()) return;
     setCreating(true);
     try {
-      const signerObj = (await (window as any).ethereum)
-        ? new ethers.BrowserProvider((window as any).ethereum).getSigner()
-        : null;
-      const signerToUse = (await (useSmartAccount() as any).signer) || (await defaultProvider.getSigner());
-
-      // build contract with signer
+      const signerToUse = await getSignerToUse();
       const contract = new ethers.Contract(CONTRACT_ADDRESS, GOVERNANCE_ABI, signerToUse as any);
       const tx = await contract.createProposal(title, description || "");
       await tx.wait();
@@ -77,7 +86,7 @@ export function SmartWalletCard() {
 
   const handleVote = async (proposalId: number, support: boolean) => {
     try {
-      const signerToUse = (useSmartAccount() as any).signer || (await defaultProvider.getSigner());
+      const signerToUse = await getSignerToUse();
       const contract = new ethers.Contract(CONTRACT_ADDRESS, GOVERNANCE_ABI, signerToUse as any);
       const tx = await contract.vote(proposalId, support);
       await tx.wait();
