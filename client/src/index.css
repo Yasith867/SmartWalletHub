@@ -273,6 +273,67 @@
  */
 @layer utilities {
 
+/* Interactive animated gradient background */
+.dynamic-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  --mx: 50%;
+  --my: 50%;
+}
+
+.dynamic-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(600px at var(--mx) var(--my), rgba(139,92,246,0.18), transparent 15%), radial-gradient(500px at calc(var(--mx) + 20%) calc(var(--my) - 10%), rgba(59,130,246,0.14), transparent 20%), radial-gradient(400px at calc(var(--mx) - 25%) calc(var(--my) + 25%), rgba(236,72,153,0.12), transparent 25%);
+  mix-blend-mode: screen;
+  filter: blur(60px) saturate(130%);
+  transform: translateZ(0);
+  transition: background-position 0.2s linear, opacity 0.3s ease;
+}
+
+.dynamic-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, rgba(139,92,246,0.06), rgba(59,130,246,0.04), rgba(236,72,153,0.03));
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* Glass card: transparent card with backdrop blur and subtle border */
+.glass-card {
+  background: rgba(255,255,255,0.04);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,0.06);
+  box-shadow: var(--shadow-lg);
+  color: hsl(var(--foreground));
+}
+
+/* Lighter variant when in light theme */
+.light .glass-card {
+  background: rgba(255,255,255,0.8);
+  border: 1px solid rgba(0,0,0,0.08);
+  color: hsl(var(--foreground));
+}
+
+/* Modal overlay respects theme */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.6);
+}
+.light .modal-overlay {
+  background: rgba(255,255,255,0.5);
+}
+
+
   /* Hide ugly search cancel button in Chrome until we can style it properly */
   input[type="search"]::-webkit-search-cancel-button {
     @apply hidden;

@@ -1,308 +1,189 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Wallet, Rocket, CheckCircle2, AlertCircle, RotateCcw, Download } from "lucide-react";
 import { useSmartAccount } from "@/contexts/smart-account-context";
-import { AddressDisplay } from "@/components/address-display";
-import { StatusBadge } from "@/components/status-badge";
-import { ExplorerLink } from "@/components/explorer-link";
-import { PrivateKeyDisplay } from "@/components/private-key-display";
-import { Separator } from "@/components/ui/separator";
-import { Progress } from "@/components/ui/progress";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { ethers } from "ethers";
+import { useToast } from "@/hooks/use-toast";
 
 export function SmartWalletCard() {
-  const { walletInfo, isLoading, error, privateKey, createSmartAccount, deploySmartAccount, resetWallet } = useSmartAccount();
-  const [showPrivateKey, setShowPrivateKey] = useState(false);
+  const { walletInfo, isLoading, createSmartAccount, signer: contextSigner } = useSmartAccount();
+  const { toast } = useToast();
 
-  const getProgressValue = () => {
-    if (!walletInfo) return 0;
-    if (walletInfo.status === "creating") return 25;
-    if (walletInfo.status === "not_created") return 50;
-    if (walletInfo.status === "deploying") return 75;
-    if (walletInfo.status === "deployed") return 100;
-    return 0;
-  };
+  const [proposals, setProposals] = useState<any[]>([]);
+  const [balance, setBalance] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
 
-  const downloadWalletInfo = () => {
-    if (!walletInfo || !privateKey) return;
-    
-    const walletData = {
-      privateKey,
-      signerAddress: walletInfo.signerAddress,
-      smartAccountAddress: walletInfo.smartAccountAddress,
-      deploymentTxHash: walletInfo.deploymentTxHash,
-      network: "Monad Testnet",
-      chainId: 10143,
-      createdAt: new Date().toISOString(),
+  const CONTRACT_ADDRESS = import.meta.env.VITE_GOVERNANCE_CONTRACT || "0x0000000000000000000000000000000000000000";
+
+  const READ_ABI = [
+    "function getProposalCount() view returns (uint256)",
+    "function proposals(uint256) view returns (string title,string description,address proposer,uint256 yesVotes,uint256 noVotes)",
+  ];
+  const WRITE_ABI = [
+    "function createProposal(string title,string description)",
+    "function vote(uint256 proposalId,bool support)",
+  ];
+
+  // load balance and proposals
+  useEffect(() => {
+    let mounted = true;
+    async function load() {
+      if (!walletInfo?.signerAddress) return;
+      try {
+        const provider = (await import("@/lib/viem-config")).provider;
+        const bal = await provider.getBalance(walletInfo.signerAddress);
+        if (mounted) setBalance(ethers.formatEther(bal));
+      } catch (e) {
+        console.warn("balance load failed", e);
+      }
+
+      // load proposals from contract if configured
+      if (CONTRACT_ADDRESS && CONTRACT_ADDRESS !== "0x0000000000000000000000000000000000000000") {
+        try {
+          const provider = (await import("@/lib/viem-config")).provider;
+          const readContract = new ethers.Contract(CONTRACT_ADDRESS, READ_ABI, provider as any);
+          const count = Number(await readContract.getProposalCount());
+          const items = [];
+          for (let i = 0; i < count; i++) {
+            // proposals(i) => title, description, proposer, yesVotes, noVotes
+            const p = await readContract.proposals(i);
+            items.push({ id: i, title: p.title, description: p.description, proposer: p.proposer, yesVotes: Number(p.yesVotes), noVotes: Number(p.noVotes) });
+          }
+          if (mounted) setProposals(items.reverse());
+        } catch (e) {
+          console.warn("failed to load proposals", e);
+        }
+      }
+    }
+    load();
+    return () => {
+      mounted = false;
     };
+  }, [walletInfo]);
 
-    const blob = new Blob([JSON.stringify(walletData, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `monad-wallet-${walletInfo.signerAddress.slice(0, 8)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  const getSigner = async () => {
+    if (contextSigner) return contextSigner;
+    if ((window as any).ethereum) {
+      const bp = new ethers.BrowserProvider((window as any).ethereum);
+      await bp.send("eth_requestAccounts", []);
+      return bp.getSigner();
+    }
+    // fallback: provider signer (may not be able to sign)
+    return (await import("@/lib/viem-config")).provider.getSigner();
   };
 
-  const renderStepIndicator = () => {
-    const steps = [
-      { number: 1, label: "Generate", status: walletInfo ? "complete" : "current" },
-      { number: 2, label: "Deploy", status: walletInfo?.smartAccountAddress ? (walletInfo.status === "deployed" ? "complete" : "current") : "pending" },
-      { number: 3, label: "Ready", status: walletInfo?.status === "deployed" ? "complete" : "pending" },
-    ];
+  const openCreate = () => setShowCreateModal(true);
+  const closeCreate = () => setShowCreateModal(false);
 
-    return (
-      <div className="space-y-3 mb-6">
-        <Progress value={getProgressValue()} className="h-2" />
-        <div className="flex items-center justify-center gap-2">
-          {steps.map((step, index) => (
-            <div key={step.number} className="flex items-center gap-2">
-              <div
-                className={`flex items-center justify-center w-8 h-8 rounded-full border-2 text-sm font-semibold transition-all duration-300 ${
-                  step.status === "complete"
-                    ? "border-primary bg-primary text-primary-foreground scale-105"
-                    : step.status === "current"
-                    ? "border-primary text-primary animate-pulse"
-                    : "border-muted-foreground/30 text-muted-foreground"
-                }`}
-              >
-                {step.status === "complete" ? "✓" : step.number}
-              </div>
-              <span
-                className={`text-xs font-medium transition-colors ${
-                  step.status === "complete" || step.status === "current"
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-                }`}
-              >
-                {step.label}
-              </span>
-              {index < steps.length - 1 && (
-                <div className={`h-px w-6 mx-1 transition-colors ${
-                  step.status === "complete" ? "bg-primary" : "bg-muted-foreground/30"
-                }`} />
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+  const submitCreate = async (e?: any) => {
+    e?.preventDefault();
+    if (!title.trim()) return;
+    setCreating(true);
+
+    try {
+      if (!CONTRACT_ADDRESS || CONTRACT_ADDRESS === "0x0000000000000000000000000000000000000000") {
+        // local-only create
+        const newP = { id: Date.now(), title, description, proposer: walletInfo?.signerAddress, yesVotes: 0, noVotes: 0 };
+        setProposals((s) => [newP, ...s]);
+        toast({ title: "Proposal added (local)", description: title });
+        setTitle("");
+        setDescription("");
+        closeCreate();
+        return;
+      }
+
+      const signer = await getSigner();
+      const contract = new ethers.Contract(CONTRACT_ADDRESS, WRITE_ABI, signer as any);
+      const tx = await contract.createProposal(title, description || "");
+      toast({ title: "Proposal tx sent", description: tx.hash });
+      const receipt = await tx.wait();
+      // optimistic add
+      const newP = { id: Date.now(), title, description, proposer: walletInfo?.signerAddress, yesVotes: 0, noVotes: 0, txHash: tx.hash };
+      setProposals((s) => [newP, ...s]);
+      toast({ title: "Proposal created", description: tx.hash });
+      setTitle("");
+      setDescription("");
+      closeCreate();
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Create failed", description: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const vote = async (id: number, support: boolean) => {
+    // optimistic update
+    setProposals((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, yesVotes: support ? p.yesVotes + 1 : p.yesVotes, noVotes: support ? p.noVotes : p.noVotes + 1 } : p))
     );
+
+    try {
+      if (!CONTRACT_ADDRESS || CONTRACT_ADDRESS === "0x0000000000000000000000000000000000000000") {
+        toast({ title: "Vote recorded (local)", description: `Proposal ${id}` });
+        return;
+      }
+      const signer = await getSigner();
+      const contract = new ethers.Contract(CONTRACT_ADDRESS, WRITE_ABI, signer as any);
+      const tx = await contract.vote(id, support);
+      toast({ title: "Vote tx sent", description: tx.hash });
+      await tx.wait();
+      toast({ title: "Vote confirmed", description: tx.hash });
+    } catch (err) {
+      // revert optimistic update
+      setProposals((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, yesVotes: Math.max(0, p.yesVotes - (support ? 1 : 0)), noVotes: Math.max(0, p.noVotes - (support ? 0 : 1)) } : p))
+      );
+      console.error("vote failed", err);
+      toast({ title: "Vote failed", description: err instanceof Error ? err.message : String(err) });
+    }
   };
 
   return (
-    <Card className="w-full max-w-md shadow-lg border-card-border" data-testid="card-smart-wallet">
-      <CardHeader className="space-y-1 pb-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <CardTitle className="text-2xl font-semibold flex items-center gap-2">
-            <Wallet className="h-6 w-6 text-primary" />
-            Smart Wallet
-          </CardTitle>
-          {walletInfo && <StatusBadge status={walletInfo.status} />}
-        </div>
-        <CardDescription>
-          Create a hybrid smart account on Monad Testnet
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {renderStepIndicator()}
+    <div className="p-6 rounded-2xl glass-card">
+      <div className="mb-4 text-center">
+        <h2 className="text-xl font-semibold">Monad Governance</h2>
+        <div className="text-sm mt-1">{walletInfo?.signerAddress ?? 'Not connected'}</div>
+        <div className="text-sm">Balance: {balance ?? '...'}</div>
+      </div>
 
-        {error && walletInfo?.status === "error" && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-sm">{error}</AlertDescription>
-          </Alert>
-        )}
+      <div className="flex justify-center mb-4">
+        <button onClick={walletInfo?.status === 'connected' ? openCreate : createSmartAccount} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition text-white">
+          ➕ Create New Proposal
+        </button>
+      </div>
 
-        {!walletInfo ? (
-          <div className="space-y-4">
-            <div className="bg-muted/50 rounded-md p-4 space-y-2 border border-muted-foreground/10">
-              <h4 className="text-sm font-medium">What is a Smart Wallet?</h4>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                A hybrid smart account combines the security of a regular wallet
-                with advanced features like gasless transactions and account recovery.
-                It uses the MetaMask Delegation Toolkit for enhanced functionality.
-              </p>
+      <div className="space-y-5">
+        {proposals.length === 0 && <div className="text-center text-sm">No proposals yet.</div>}
+        {proposals.map((p) => (
+          <div key={p.id} style={{ borderRadius: 16 }} className="p-4 glass-card">
+            <div className="text-lg font-bold mb-2">{p.title}</div>
+            <div className="text-sm mb-3">{p.description}</div>
+            <div className="flex gap-3 mb-3">
+              <button onClick={() => vote(p.id, true)} style={{ background: '#4ade80' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👍 Yes</button>
+              <button onClick={() => vote(p.id, false)} style={{ background: '#f87171' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👎 No</button>
             </div>
-            <Button
-              onClick={createSmartAccount}
-              disabled={isLoading}
-              className="w-full"
-              size="lg"
-              data-testid="button-create-wallet"
-            >
-              {isLoading ? (
-                <>
-                  <Wallet className="mr-2 h-5 w-5 animate-pulse" />
-                  Creating...
-                </>
-              ) : (
-                <>
-                  <Wallet className="mr-2 h-5 w-5" />
-                  Create Smart Wallet
-                </>
-              )}
-            </Button>
+            <div className="text-sm">Yes Votes: {p.yesVotes ?? 0} | No Votes: {p.noVotes ?? 0}</div>
           </div>
-        ) : (
-          <div className="space-y-4">
-            {/* Private Key Display */}
-            {privateKey && (
-              <Collapsible open={showPrivateKey} onOpenChange={setShowPrivateKey}>
-                <CollapsibleTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full"
-                    data-testid="button-toggle-private-key"
-                  >
-                    {showPrivateKey ? "Hide Private Key" : "Show Private Key"}
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="mt-3">
-                  <PrivateKeyDisplay privateKey={privateKey} />
-                </CollapsibleContent>
-              </Collapsible>
-            )}
+        ))}
+      </div>
 
-            <div className="space-y-3">
-              <AddressDisplay
-                address={walletInfo.signerAddress}
-                label="Signer Address (EOA)"
-                data-testid="display-signer-address"
-              />
-              
-              {walletInfo.smartAccountAddress && (
-                <>
-                  <Separator />
-                  <AddressDisplay
-                    address={walletInfo.smartAccountAddress}
-                    label="Smart Account Address"
-                    data-testid="display-smart-account-address"
-                  />
-                </>
-              )}
-            </div>
-
-            {walletInfo.deploymentTxHash && (
-              <div className="bg-muted/50 rounded-md p-3 space-y-2 border border-success/20">
-                <p className="text-xs font-medium text-success flex items-center gap-1">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Deployment Transaction
-                </p>
-                <ExplorerLink txHash={walletInfo.deploymentTxHash} />
+      {showCreateModal && (
+        <div className="modal-overlay">
+          <div className="w-full max-w-md p-6 glass-card rounded-2xl">
+            <h3 className="text-lg font-semibold mb-2">Create Proposal</h3>
+            <form onSubmit={submitCreate} className="space-y-3">
+              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full p-3 rounded bg-transparent border border-gray-700" />
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" className="w-full p-3 rounded bg-transparent border border-gray-700" />
+              <div className="flex gap-2">
+                <button type="submit" disabled={creating} className="flex-1 py-2 rounded bg-green-600 hover:bg-green-500">{creating ? 'Creating...' : 'Submit'}</button>
+                <button type="button" onClick={closeCreate} className="flex-1 py-2 rounded bg-gray-700 hover:bg-gray-600">Cancel</button>
               </div>
-            )}
-
-            {walletInfo.status === "not_created" && (
-              <>
-                <Alert className="bg-info/10 border-info/30 text-info-foreground">
-                  <AlertCircle className="h-4 w-4 text-info" />
-                  <AlertDescription className="text-sm space-y-2">
-                    <p>
-                      <strong>Next Step:</strong> Deploy your smart account to start using it.
-                    </p>
-                    <p className="text-xs">
-                      Note: Bundler deployment via Pimlico may not be available yet for Monad Testnet.
-                      Your wallet is created and can be imported later when bundler support is ready.
-                    </p>
-                  </AlertDescription>
-                </Alert>
-                <Button
-                  onClick={deploySmartAccount}
-                  disabled={isLoading}
-                  className="w-full"
-                  size="lg"
-                  data-testid="button-deploy-wallet"
-                >
-                  {isLoading ? (
-                    <>
-                      <Rocket className="mr-2 h-5 w-5 animate-pulse" />
-                      Deploying...
-                    </>
-                  ) : (
-                    <>
-                      <Rocket className="mr-2 h-5 w-5" />
-                      Try Deploy
-                    </>
-                  )}
-                </Button>
-              </>
-            )}
-
-            {walletInfo.status === "deployed" && (
-              <div className="space-y-3">
-                <div className="bg-success/10 border border-success/30 rounded-md p-4 flex items-start gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-success shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-success">Wallet Ready!</p>
-                    <p className="text-xs text-muted-foreground">
-                      Your smart account is deployed and ready to use for gasless transactions
-                      on Monad Testnet.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    onClick={downloadWalletInfo}
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    data-testid="button-download-wallet"
-                  >
-                    <Download className="mr-2 h-4 w-4" />
-                    Download Info
-                  </Button>
-                  <Button
-                    onClick={resetWallet}
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    data-testid="button-reset-wallet"
-                  >
-                    <RotateCcw className="mr-2 h-4 w-4" />
-                    New Wallet
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {walletInfo.status === "error" && (
-              <Button
-                onClick={resetWallet}
-                variant="outline"
-                size="sm"
-                className="w-full"
-                data-testid="button-reset-wallet"
-              >
-                <RotateCcw className="mr-2 h-4 w-4" />
-                Start Over
-              </Button>
-            )}
+            </form>
           </div>
-        )}
-
-        {/* Help Text */}
-        <div className="text-xs text-muted-foreground text-center pt-2 border-t">
-          <p>
-            Need testnet MON?{" "}
-            <a
-              href="https://testnet.monadexplorer.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary hover:underline"
-            >
-              Get from faucet
-            </a>
-          </p>
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </div>
   );
 }
