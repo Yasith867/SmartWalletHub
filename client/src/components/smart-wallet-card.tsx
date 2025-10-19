@@ -35,7 +35,7 @@ export function SmartWalletCard() {
       smartAccountAddress: walletInfo.smartAccountAddress,
       deploymentTxHash: walletInfo.deploymentTxHash,
       network: "Monad Testnet",
-      chainId: 10143,
+      chainId: MONAD_CHAIN_ID,
       createdAt: new Date().toISOString(),
     };
 
