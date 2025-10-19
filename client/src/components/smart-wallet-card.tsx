@@ -10,9 +10,6 @@ import { useState, useEffect } from "react";
 import { ethers } from "ethers";
 
 export function SmartWalletCard() {
-  const { walletInfo, isLoading, error, privateKey, createSmartAccount, resetWallet } = useSmartAccount();
-  const [showPrivateKey, setShowPrivateKey] = useState(false);
-
   // Proposals state (local cached list)
   const { walletInfo, isLoading, error, privateKey, createSmartAccount, resetWallet, signer: contextSigner } = useSmartAccount();
 
