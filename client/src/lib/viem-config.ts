@@ -1,17 +1,9 @@
-import { createPublicClient, http, type Chain } from "viem";
 import { monadTestnet } from "@shared/schema";
+import { ethers } from "ethers";
 
-export const monadChain: Chain = {
-  id: monadTestnet.id,
-  name: monadTestnet.name,
-  network: monadTestnet.network,
-  nativeCurrency: monadTestnet.nativeCurrency,
-  rpcUrls: monadTestnet.rpcUrls,
-  blockExplorers: monadTestnet.blockExplorers,
-  testnet: monadTestnet.testnet,
-};
+const rpcUrl = import.meta.env.VITE_RPC_URL || monadTestnet.rpcUrls.default.http[0];
+const chainId = Number(import.meta.env.VITE_CHAIN_ID || monadTestnet.id);
 
-export const publicClient = createPublicClient({
-  chain: monadChain,
-  transport: http(monadTestnet.rpcUrls.default.http[0]),
-});
+export const provider = new ethers.JsonRpcProvider(rpcUrl);
+export const MONAD_CHAIN_ID = chainId;
+export const MONAD_NETWORK_NAME = monadTestnet.name;
