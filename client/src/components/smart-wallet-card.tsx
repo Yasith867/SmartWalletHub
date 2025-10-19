@@ -1,191 +1,189 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Wallet, CheckCircle2, RotateCcw } from "lucide-react";
 import { useSmartAccount } from "@/contexts/smart-account-context";
-import { AddressDisplay } from "@/components/address-display";
-import { Separator } from "@/components/ui/separator";
-import { MONAD_CHAIN_ID, provider as defaultProvider } from "@/lib/viem-config";
 import { useState, useEffect } from "react";
 import { ethers } from "ethers";
+import { useToast } from "@/hooks/use-toast";
 
 export function SmartWalletCard() {
-  // Proposals state (local cached list)
-  const { walletInfo, isLoading, error, privateKey, createSmartAccount, resetWallet, signer: contextSigner } = useSmartAccount();
+  const { walletInfo, isLoading, createSmartAccount, signer: contextSigner } = useSmartAccount();
+  const { toast } = useToast();
 
   const [proposals, setProposals] = useState<any[]>([]);
   const [balance, setBalance] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
 
-  // Governance contract
   const CONTRACT_ADDRESS = import.meta.env.VITE_GOVERNANCE_CONTRACT || "0x0000000000000000000000000000000000000000";
-  const GOVERNANCE_ABI = [
+
+  const READ_ABI = [
+    "function getProposalCount() view returns (uint256)",
+    "function proposals(uint256) view returns (string title,string description,address proposer,uint256 yesVotes,uint256 noVotes)",
+  ];
+  const WRITE_ABI = [
     "function createProposal(string title,string description)",
     "function vote(uint256 proposalId,bool support)",
   ];
 
+  // load balance and proposals
   useEffect(() => {
     let mounted = true;
-    async function loadBalance() {
-      if (!walletInfo || !walletInfo.signerAddress) return;
+    async function load() {
+      if (!walletInfo?.signerAddress) return;
       try {
-        const rpcProvider = defaultProvider as any;
-        const bal = await rpcProvider.getBalance(walletInfo.signerAddress);
-        if (!mounted) return;
-        setBalance(ethers.formatEther(bal));
+        const provider = (await import("@/lib/viem-config")).provider;
+        const bal = await provider.getBalance(walletInfo.signerAddress);
+        if (mounted) setBalance(ethers.formatEther(bal));
       } catch (e) {
-        console.warn("Failed to fetch balance:", e);
+        console.warn("balance load failed", e);
+      }
+
+      // load proposals from contract if configured
+      if (CONTRACT_ADDRESS && CONTRACT_ADDRESS !== "0x0000000000000000000000000000000000000000") {
+        try {
+          const provider = (await import("@/lib/viem-config")).provider;
+          const readContract = new ethers.Contract(CONTRACT_ADDRESS, READ_ABI, provider as any);
+          const count = Number(await readContract.getProposalCount());
+          const items = [];
+          for (let i = 0; i < count; i++) {
+            // proposals(i) => title, description, proposer, yesVotes, noVotes
+            const p = await readContract.proposals(i);
+            items.push({ id: i, title: p.title, description: p.description, proposer: p.proposer, yesVotes: Number(p.yesVotes), noVotes: Number(p.noVotes) });
+          }
+          if (mounted) setProposals(items.reverse());
+        } catch (e) {
+          console.warn("failed to load proposals", e);
+        }
       }
     }
-    loadBalance();
+    load();
     return () => {
       mounted = false;
     };
   }, [walletInfo]);
 
-  const getSignerToUse = async () => {
+  const getSigner = async () => {
     if (contextSigner) return contextSigner;
-    // If MetaMask is available, use BrowserProvider signer
     if ((window as any).ethereum) {
       const bp = new ethers.BrowserProvider((window as any).ethereum);
       await bp.send("eth_requestAccounts", []);
       return bp.getSigner();
     }
-    // Fallback to rpc provider signer (read-only in many setups)
-    return (defaultProvider as any).getSigner();
+    // fallback: provider signer (may not be able to sign)
+    return (await import("@/lib/viem-config")).provider.getSigner();
   };
 
-  const handleCreateProposal = async (e: any) => {
-    e.preventDefault();
+  const openCreate = () => setShowCreateModal(true);
+  const closeCreate = () => setShowCreateModal(false);
+
+  const submitCreate = async (e?: any) => {
+    e?.preventDefault();
     if (!title.trim()) return;
     setCreating(true);
-    try {
-      const signerToUse = await getSignerToUse();
-      const contract = new ethers.Contract(CONTRACT_ADDRESS, GOVERNANCE_ABI, signerToUse as any);
-      const tx = await contract.createProposal(title, description || "");
-      await tx.wait();
 
-      setProposals((p) => [...p, { id: tx.hash, title, description, txHash: tx.hash }]);
+    try {
+      if (!CONTRACT_ADDRESS || CONTRACT_ADDRESS === "0x0000000000000000000000000000000000000000") {
+        // local-only create
+        const newP = { id: Date.now(), title, description, proposer: walletInfo?.signerAddress, yesVotes: 0, noVotes: 0 };
+        setProposals((s) => [newP, ...s]);
+        toast({ title: "Proposal added (local)", description: title });
+        setTitle("");
+        setDescription("");
+        closeCreate();
+        return;
+      }
+
+      const signer = await getSigner();
+      const contract = new ethers.Contract(CONTRACT_ADDRESS, WRITE_ABI, signer as any);
+      const tx = await contract.createProposal(title, description || "");
+      toast({ title: "Proposal tx sent", description: tx.hash });
+      const receipt = await tx.wait();
+      // optimistic add
+      const newP = { id: Date.now(), title, description, proposer: walletInfo?.signerAddress, yesVotes: 0, noVotes: 0, txHash: tx.hash };
+      setProposals((s) => [newP, ...s]);
+      toast({ title: "Proposal created", description: tx.hash });
       setTitle("");
       setDescription("");
-      setShowCreate(false);
-      alert("Proposal created: " + tx.hash);
+      closeCreate();
     } catch (err) {
-      console.error("Create proposal failed:", err);
-      alert("Failed to create proposal: " + (err instanceof Error ? err.message : String(err)));
+      console.error(err);
+      toast({ title: "Create failed", description: err instanceof Error ? err.message : String(err) });
     } finally {
       setCreating(false);
     }
   };
 
-  const handleVote = async (proposalId: number, support: boolean) => {
+  const vote = async (id: number, support: boolean) => {
+    // optimistic update
+    setProposals((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, yesVotes: support ? p.yesVotes + 1 : p.yesVotes, noVotes: support ? p.noVotes : p.noVotes + 1 } : p))
+    );
+
     try {
-      const signerToUse = await getSignerToUse();
-      const contract = new ethers.Contract(CONTRACT_ADDRESS, GOVERNANCE_ABI, signerToUse as any);
-      const tx = await contract.vote(proposalId, support);
+      if (!CONTRACT_ADDRESS || CONTRACT_ADDRESS === "0x0000000000000000000000000000000000000000") {
+        toast({ title: "Vote recorded (local)", description: `Proposal ${id}` });
+        return;
+      }
+      const signer = await getSigner();
+      const contract = new ethers.Contract(CONTRACT_ADDRESS, WRITE_ABI, signer as any);
+      const tx = await contract.vote(id, support);
+      toast({ title: "Vote tx sent", description: tx.hash });
       await tx.wait();
-      alert(`Voted ${support ? "Yes" : "No"} on proposal ${proposalId}. Tx: ${tx.hash}`);
+      toast({ title: "Vote confirmed", description: tx.hash });
     } catch (err) {
-      console.error("Vote failed:", err);
-      alert("Failed to vote: " + (err instanceof Error ? err.message : String(err)));
+      // revert optimistic update
+      setProposals((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, yesVotes: Math.max(0, p.yesVotes - (support ? 1 : 0)), noVotes: Math.max(0, p.noVotes - (support ? 0 : 1)) } : p))
+      );
+      console.error("vote failed", err);
+      toast({ title: "Vote failed", description: err instanceof Error ? err.message : String(err) });
     }
   };
 
   return (
-    <Card className="w-full max-w-md shadow-lg border-card-border" data-testid="card-smart-wallet">
-      <CardHeader className="space-y-1 pb-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <CardTitle className="text-2xl font-semibold flex items-center gap-2">
-            <Wallet className="h-6 w-6 text-primary" />
-            Monad Governance DApp (Testnet)
-          </CardTitle>
-        </div>
-        <CardDescription>
-          Connect your EOA (MetaMask) to interact with Monad Testnet
-        </CardDescription>
-      </CardHeader>
+    <div style={{ background: '#1a1d25' }} className="p-6 rounded-2xl shadow-lg">
+      <div className="mb-4 text-center">
+        <h2 className="text-xl font-semibold">Monad Governance</h2>
+        <div className="text-sm text-gray-400 mt-1">{walletInfo?.signerAddress ?? 'Not connected'}</div>
+        <div className="text-sm text-gray-400">Balance: {balance ?? '...'}</div>
+      </div>
 
-      <CardContent className="space-y-6">
-        {error && (
-          <Alert variant="destructive">
-            <CheckCircle2 className="h-4 w-4" />
-            <AlertDescription className="text-sm">{error}</AlertDescription>
-          </Alert>
-        )}
+      <div className="flex justify-center mb-4">
+        <button onClick={walletInfo?.status === 'connected' ? openCreate : createSmartAccount} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition text-white">
+          ➕ Create New Proposal
+        </button>
+      </div>
 
-        {!walletInfo || walletInfo.status !== "connected" ? (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Connect with MetaMask (recommended) or import a private key using the import dialog.
-            </p>
-            <Button onClick={createSmartAccount} disabled={isLoading} className="w-full" size="lg" data-testid="button-connect-wallet">
-              {isLoading ? "Connecting..." : "Connect Wallet"}
-            </Button>
+      <div className="space-y-5">
+        {proposals.length === 0 && <div className="text-center text-gray-400">No proposals yet.</div>}
+        {proposals.map((p) => (
+          <div key={p.id} style={{ borderRadius: 16 }} className="p-4">
+            <div className="text-lg font-bold mb-2">{p.title}</div>
+            <div className="text-sm text-gray-300 mb-3">{p.description}</div>
+            <div className="flex gap-3 mb-3">
+              <button onClick={() => vote(p.id, true)} style={{ background: '#4ade80' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👍 Yes</button>
+              <button onClick={() => vote(p.id, false)} style={{ background: '#f87171' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👎 No</button>
+            </div>
+            <div className="text-sm text-gray-400">Yes Votes: {p.yesVotes ?? 0} | No Votes: {p.noVotes ?? 0}</div>
           </div>
-        ) : (
-          <div className="space-y-4">
-            <AddressDisplay address={walletInfo.signerAddress} label="Connected Address (EOA)" data-testid="display-signer-address" />
-            <div className="flex items-center gap-4">
-              <div>
-                <div className="text-xs text-muted-foreground">MON Balance</div>
-                <div className="font-mono">{balance ?? "..."}</div>
+        ))}
+      </div>
+
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center">
+          <div className="w-full max-w-md p-6 bg-[#1a1d25] rounded-2xl">
+            <h3 className="text-lg font-semibold mb-2">Create Proposal</h3>
+            <form onSubmit={submitCreate} className="space-y-3">
+              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full p-3 rounded bg-[#0b0d12] border border-gray-700" />
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" className="w-full p-3 rounded bg-[#0b0d12] border border-gray-700" />
+              <div className="flex gap-2">
+                <button type="submit" disabled={creating} className="flex-1 py-2 rounded bg-green-600 hover:bg-green-500">{creating ? 'Creating...' : 'Submit'}</button>
+                <button type="button" onClick={closeCreate} className="flex-1 py-2 rounded bg-gray-700 hover:bg-gray-600">Cancel</button>
               </div>
-              <Separator />
-            </div>
-
-            <div className="flex gap-2">
-              <Button onClick={() => setShowCreate(true)} className="flex-1" size="lg">Create Proposal</Button>
-              <Button onClick={() => setProposals((p) => p)} className="flex-1" size="lg">Vote on Proposal</Button>
-            </div>
-
-            {showCreate && (
-              <form onSubmit={handleCreateProposal} className="space-y-2">
-                <input className="w-full p-2 border rounded" placeholder="Proposal title" value={title} onChange={(e) => setTitle(e.target.value)} />
-                <textarea className="w-full p-2 border rounded" placeholder="Description" value={description} onChange={(e) => setDescription(e.target.value)} />
-                <div className="flex gap-2">
-                  <Button type="submit" disabled={creating} className="flex-1">{creating ? "Creating..." : "Submit"}</Button>
-                  <Button variant="outline" onClick={() => setShowCreate(false)} className="flex-1">Cancel</Button>
-                </div>
-              </form>
-            )}
-
-            {proposals.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="font-medium">Proposals</h4>
-                {proposals.map((p, idx) => (
-                  <div key={p.id || idx} className="p-3 border rounded space-y-1">
-                    <div className="font-semibold">{p.title}</div>
-                    <div className="text-xs text-muted-foreground">{p.description}</div>
-                    <div className="flex gap-2 mt-2">
-                      <Button onClick={() => handleVote(idx, true)}>Yes</Button>
-                      <Button variant="outline" onClick={() => handleVote(idx, false)}>No</Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="flex gap-2">
-              <Button onClick={resetWallet} variant="outline" size="sm" className="flex-1" data-testid="button-reset-wallet">
-                <RotateCcw className="mr-2 h-4 w-4" />
-                Disconnect
-              </Button>
-            </div>
+            </form>
           </div>
-        )}
-
-        <div className="text-xs text-muted-foreground text-center pt-2 border-t">
-          <p>
-            Need testnet MON?{' '}
-            <a href="https://testnet.monadexplorer.com/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-              Get from faucet
-            </a>
-          </p>
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </div>
   );
 }
