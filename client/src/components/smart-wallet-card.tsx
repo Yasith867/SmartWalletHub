@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Wallet, Rocket, CheckCircle2, AlertCircle, RotateCcw, Download } from "lucide-react";
 import { useSmartAccount } from "@/contexts/smart-account-context";
 import { AddressDisplay } from "@/components/address-display";
+import { MONAD_CHAIN_ID } from "@/lib/viem-config";
 import { StatusBadge } from "@/components/status-badge";
 import { ExplorerLink } from "@/components/explorer-link";
 import { PrivateKeyDisplay } from "@/components/private-key-display";
