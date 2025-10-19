@@ -9,6 +9,8 @@ interface SmartAccountContextType {
   isLoading: boolean;
   error: string | null;
   privateKey: string | null;
+  signer: any | null;
+  provider: any | null;
   createSmartAccount: () => Promise<void>;
   deploySmartAccount: () => Promise<void>;
   resetWallet: () => void;
