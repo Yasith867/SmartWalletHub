@@ -141,41 +141,41 @@ export function SmartWalletCard() {
   };
 
   return (
-    <div style={{ background: '#1a1d25' }} className="p-6 rounded-2xl shadow-lg">
+    <div className="p-6 rounded-2xl glass-card">
       <div className="mb-4 text-center">
-        <h2 className="text-xl font-semibold" style={{ color: 'hsl(var(--foreground))' }}>Monad Governance</h2>
-        <div style={{ color: 'hsl(var(--foreground))' }} className="text-sm mt-1">{walletInfo?.signerAddress ?? 'Not connected'}</div>
-        <div style={{ color: 'hsl(var(--foreground))' }} className="text-sm">Balance: {balance ?? '...'}</div>
+        <h2 className="text-xl font-semibold">Monad Governance</h2>
+        <div className="text-sm mt-1">{walletInfo?.signerAddress ?? 'Not connected'}</div>
+        <div className="text-sm">Balance: {balance ?? '...'}</div>
       </div>
 
       <div className="flex justify-center mb-4">
-        <button onClick={walletInfo?.status === 'connected' ? openCreate : createSmartAccount} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition" style={{ color: 'hsl(var(--foreground))' }}>
+        <button onClick={walletInfo?.status === 'connected' ? openCreate : createSmartAccount} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition text-white">
           ➕ Create New Proposal
         </button>
       </div>
 
       <div className="space-y-5">
-        {proposals.length === 0 && <div className="text-center" style={{ color: 'hsl(var(--foreground))' }}>No proposals yet.</div>}
+        {proposals.length === 0 && <div className="text-center text-sm">No proposals yet.</div>}
         {proposals.map((p) => (
-          <div key={p.id} style={{ borderRadius: 16 }} className="p-4">
-            <div className="text-lg font-bold mb-2" style={{ color: 'hsl(var(--foreground))' }}>{p.title}</div>
-            <div className="text-sm mb-3" style={{ color: 'hsl(var(--foreground) / 0.85)' }}>{p.description}</div>
+          <div key={p.id} style={{ borderRadius: 16 }} className="p-4 glass-card">
+            <div className="text-lg font-bold mb-2">{p.title}</div>
+            <div className="text-sm mb-3">{p.description}</div>
             <div className="flex gap-3 mb-3">
-              <button onClick={() => vote(p.id, true)} style={{ background: '#4ade80', color: 'hsl(var(--foreground))' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👍 Yes</button>
-              <button onClick={() => vote(p.id, false)} style={{ background: '#f87171', color: 'hsl(var(--foreground))' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👎 No</button>
+              <button onClick={() => vote(p.id, true)} style={{ background: '#4ade80' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👍 Yes</button>
+              <button onClick={() => vote(p.id, false)} style={{ background: '#f87171' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👎 No</button>
             </div>
-            <div className="text-sm" style={{ color: 'hsl(var(--foreground))' }}>Yes Votes: {p.yesVotes ?? 0} | No Votes: {p.noVotes ?? 0}</div>
+            <div className="text-sm">Yes Votes: {p.yesVotes ?? 0} | No Votes: {p.noVotes ?? 0}</div>
           </div>
         ))}
       </div>
 
       {showCreateModal && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center">
-          <div className="w-full max-w-md p-6 bg-[#1a1d25] rounded-2xl">
+        <div className="modal-overlay">
+          <div className="w-full max-w-md p-6 glass-card rounded-2xl">
             <h3 className="text-lg font-semibold mb-2">Create Proposal</h3>
             <form onSubmit={submitCreate} className="space-y-3">
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full p-3 rounded bg-[#0b0d12] border border-gray-700" />
-              <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" className="w-full p-3 rounded bg-[#0b0d12] border border-gray-700" />
+              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full p-3 rounded bg-transparent border border-gray-700" />
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" className="w-full p-3 rounded bg-transparent border border-gray-700" />
               <div className="flex gap-2">
                 <button type="submit" disabled={creating} className="flex-1 py-2 rounded bg-green-600 hover:bg-green-500">{creating ? 'Creating...' : 'Submit'}</button>
                 <button type="button" onClick={closeCreate} className="flex-1 py-2 rounded bg-gray-700 hover:bg-gray-600">Cancel</button>
