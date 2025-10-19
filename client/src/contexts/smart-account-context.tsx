@@ -12,7 +12,6 @@ interface SmartAccountContextType {
   signer: any | null;
   provider: any | null;
   createSmartAccount: () => Promise<void>;
-  deploySmartAccount: () => Promise<void>;
   resetWallet: () => void;
   importPrivateKey: (key: string) => Promise<void>;
 }
