@@ -13,28 +13,79 @@ export function SmartWalletCard() {
   const { walletInfo, isLoading, error, privateKey, createSmartAccount, resetWallet } = useSmartAccount();
   const [showPrivateKey, setShowPrivateKey] = useState(false);
 
-  const downloadWalletInfo = () => {
-    if (!walletInfo || !privateKey) return;
+  // Proposals state (local cached list)
+  const [proposals, setProposals] = useState<any[]>([]);
+  const [balance, setBalance] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
 
-    const walletData = {
-      privateKey,
-      signerAddress: walletInfo.signerAddress,
-      network: "Monad Testnet",
-      chainId: MONAD_CHAIN_ID,
-      createdAt: new Date().toISOString(),
+  // Governance contract
+  const CONTRACT_ADDRESS = import.meta.env.VITE_GOVERNANCE_CONTRACT || "0x0000000000000000000000000000000000000000";
+  const GOVERNANCE_ABI = [
+    "function createProposal(string title,string description)",
+    "function vote(uint256 proposalId,bool support)",
+  ];
+
+  useEffect(() => {
+    let mounted = true;
+    async function loadBalance() {
+      if (!walletInfo || !walletInfo.signerAddress) return;
+      try {
+        const rpcProvider = defaultProvider as any;
+        const bal = await rpcProvider.getBalance(walletInfo.signerAddress);
+        if (!mounted) return;
+        setBalance(ethers.formatEther(bal));
+      } catch (e) {
+        console.warn("Failed to fetch balance:", e);
+      }
+    }
+    loadBalance();
+    return () => {
+      mounted = false;
     };
+  }, [walletInfo]);
 
-    const blob = new Blob([JSON.stringify(walletData, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `monad-wallet-${walletInfo.signerAddress.slice(0, 8)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  const handleCreateProposal = async (e: any) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setCreating(true);
+    try {
+      const signerObj = (await (window as any).ethereum)
+        ? new ethers.BrowserProvider((window as any).ethereum).getSigner()
+        : null;
+      const signerToUse = (await (useSmartAccount() as any).signer) || (await defaultProvider.getSigner());
+
+      // build contract with signer
+      const contract = new ethers.Contract(CONTRACT_ADDRESS, GOVERNANCE_ABI, signerToUse as any);
+      const tx = await contract.createProposal(title, description || "");
+      await tx.wait();
+
+      setProposals((p) => [...p, { id: tx.hash, title, description, txHash: tx.hash }]);
+      setTitle("");
+      setDescription("");
+      setShowCreate(false);
+      alert("Proposal created: " + tx.hash);
+    } catch (err) {
+      console.error("Create proposal failed:", err);
+      alert("Failed to create proposal: " + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleVote = async (proposalId: number, support: boolean) => {
+    try {
+      const signerToUse = (useSmartAccount() as any).signer || (await defaultProvider.getSigner());
+      const contract = new ethers.Contract(CONTRACT_ADDRESS, GOVERNANCE_ABI, signerToUse as any);
+      const tx = await contract.vote(proposalId, support);
+      await tx.wait();
+      alert(`Voted ${support ? "Yes" : "No"} on proposal ${proposalId}. Tx: ${tx.hash}`);
+    } catch (err) {
+      console.error("Vote failed:", err);
+      alert("Failed to vote: " + (err instanceof Error ? err.message : String(err)));
+    }
   };
 
   return (
@@ -43,7 +94,7 @@ export function SmartWalletCard() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <CardTitle className="text-2xl font-semibold flex items-center gap-2">
             <Wallet className="h-6 w-6 text-primary" />
-            Wallet
+            Monad Governance DApp (Testnet)
           </CardTitle>
         </div>
         <CardDescription>
@@ -70,40 +121,48 @@ export function SmartWalletCard() {
           </div>
         ) : (
           <div className="space-y-4">
-            {privateKey && (
+            <AddressDisplay address={walletInfo.signerAddress} label="Connected Address (EOA)" data-testid="display-signer-address" />
+            <div className="flex items-center gap-4">
               <div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => setShowPrivateKey((s) => !s)}
-                  data-testid="button-toggle-private-key"
-                >
-                  {showPrivateKey ? "Hide Private Key" : "Show Private Key"}
-                </Button>
-                {showPrivateKey && <PrivateKeyDisplay privateKey={privateKey} />}
+                <div className="text-xs text-muted-foreground">MON Balance</div>
+                <div className="font-mono">{balance ?? "..."}</div>
               </div>
-            )}
-
-            <div className="space-y-3">
-              <AddressDisplay address={walletInfo.signerAddress} label="Connected Address (EOA)" data-testid="display-signer-address" />
+              <Separator />
             </div>
 
-            {walletInfo.deploymentTxHash && (
-              <div className="bg-muted/50 rounded-md p-3 space-y-2 border border-success/20">
-                <p className="text-xs font-medium text-success flex items-center gap-1">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Recent Transaction
-                </p>
-                <p className="text-xs">{walletInfo.deploymentTxHash}</p>
+            <div className="flex gap-2">
+              <Button onClick={() => setShowCreate(true)} className="flex-1" size="lg">Create Proposal</Button>
+              <Button onClick={() => setProposals((p) => p)} className="flex-1" size="lg">Vote on Proposal</Button>
+            </div>
+
+            {showCreate && (
+              <form onSubmit={handleCreateProposal} className="space-y-2">
+                <input className="w-full p-2 border rounded" placeholder="Proposal title" value={title} onChange={(e) => setTitle(e.target.value)} />
+                <textarea className="w-full p-2 border rounded" placeholder="Description" value={description} onChange={(e) => setDescription(e.target.value)} />
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={creating} className="flex-1">{creating ? "Creating..." : "Submit"}</Button>
+                  <Button variant="outline" onClick={() => setShowCreate(false)} className="flex-1">Cancel</Button>
+                </div>
+              </form>
+            )}
+
+            {proposals.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="font-medium">Proposals</h4>
+                {proposals.map((p, idx) => (
+                  <div key={p.id || idx} className="p-3 border rounded space-y-1">
+                    <div className="font-semibold">{p.title}</div>
+                    <div className="text-xs text-muted-foreground">{p.description}</div>
+                    <div className="flex gap-2 mt-2">
+                      <Button onClick={() => handleVote(idx, true)}>Yes</Button>
+                      <Button variant="outline" onClick={() => handleVote(idx, false)}>No</Button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 
             <div className="flex gap-2">
-              <Button onClick={downloadWalletInfo} variant="outline" size="sm" className="flex-1" data-testid="button-download-wallet">
-                <Download className="mr-2 h-4 w-4" />
-                Download Info
-              </Button>
               <Button onClick={resetWallet} variant="outline" size="sm" className="flex-1" data-testid="button-reset-wallet">
                 <RotateCcw className="mr-2 h-4 w-4" />
                 Disconnect
