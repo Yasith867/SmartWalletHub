@@ -143,28 +143,28 @@ export function SmartWalletCard() {
   return (
     <div style={{ background: '#1a1d25' }} className="p-6 rounded-2xl shadow-lg">
       <div className="mb-4 text-center">
-        <h2 className="text-xl font-semibold">Monad Governance</h2>
-        <div className="text-sm text-gray-400 mt-1">{walletInfo?.signerAddress ?? 'Not connected'}</div>
-        <div className="text-sm text-gray-400">Balance: {balance ?? '...'}</div>
+        <h2 className="text-xl font-semibold" style={{ color: 'hsl(var(--foreground))' }}>Monad Governance</h2>
+        <div style={{ color: 'hsl(var(--foreground))' }} className="text-sm mt-1">{walletInfo?.signerAddress ?? 'Not connected'}</div>
+        <div style={{ color: 'hsl(var(--foreground))' }} className="text-sm">Balance: {balance ?? '...'}</div>
       </div>
 
       <div className="flex justify-center mb-4">
-        <button onClick={walletInfo?.status === 'connected' ? openCreate : createSmartAccount} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition text-white">
+        <button onClick={walletInfo?.status === 'connected' ? openCreate : createSmartAccount} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition" style={{ color: 'hsl(var(--foreground))' }}>
           ➕ Create New Proposal
         </button>
       </div>
 
       <div className="space-y-5">
-        {proposals.length === 0 && <div className="text-center text-gray-400">No proposals yet.</div>}
+        {proposals.length === 0 && <div className="text-center" style={{ color: 'hsl(var(--foreground))' }}>No proposals yet.</div>}
         {proposals.map((p) => (
           <div key={p.id} style={{ borderRadius: 16 }} className="p-4">
-            <div className="text-lg font-bold mb-2">{p.title}</div>
-            <div className="text-sm text-gray-300 mb-3">{p.description}</div>
+            <div className="text-lg font-bold mb-2" style={{ color: 'hsl(var(--foreground))' }}>{p.title}</div>
+            <div className="text-sm mb-3" style={{ color: 'hsl(var(--foreground) / 0.85)' }}>{p.description}</div>
             <div className="flex gap-3 mb-3">
-              <button onClick={() => vote(p.id, true)} style={{ background: '#4ade80' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👍 Yes</button>
-              <button onClick={() => vote(p.id, false)} style={{ background: '#f87171' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👎 No</button>
+              <button onClick={() => vote(p.id, true)} style={{ background: '#4ade80', color: 'hsl(var(--foreground))' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👍 Yes</button>
+              <button onClick={() => vote(p.id, false)} style={{ background: '#f87171', color: 'hsl(var(--foreground))' }} className="flex-1 py-3 rounded-lg font-semibold hover:brightness-95">👎 No</button>
             </div>
-            <div className="text-sm text-gray-400">Yes Votes: {p.yesVotes ?? 0} | No Votes: {p.noVotes ?? 0}</div>
+            <div className="text-sm" style={{ color: 'hsl(var(--foreground))' }}>Yes Votes: {p.yesVotes ?? 0} | No Votes: {p.noVotes ?? 0}</div>
           </div>
         ))}
       </div>
