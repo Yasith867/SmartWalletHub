@@ -1,13 +1,13 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Wallet, CheckCircle2, RotateCcw, Download } from "lucide-react";
+import { Wallet, CheckCircle2, RotateCcw } from "lucide-react";
 import { useSmartAccount } from "@/contexts/smart-account-context";
 import { AddressDisplay } from "@/components/address-display";
 import { Separator } from "@/components/ui/separator";
-import { PrivateKeyDisplay } from "@/components/private-key-display";
-import { MONAD_CHAIN_ID } from "@/lib/viem-config";
-import { useState } from "react";
+import { MONAD_CHAIN_ID, provider as defaultProvider } from "@/lib/viem-config";
+import { useState, useEffect } from "react";
+import { ethers } from "ethers";
 
 export function SmartWalletCard() {
   const { walletInfo, isLoading, error, privateKey, createSmartAccount, resetWallet } = useSmartAccount();
