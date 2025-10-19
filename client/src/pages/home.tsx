@@ -121,7 +121,7 @@ export default function Home() {
         <div className="max-w-2xl mx-auto mt-12 text-center">
           <p className="text-xs text-muted-foreground">
             This is a testnet application. Make sure you're connected to{" "}
-            <span className="font-mono text-foreground">Monad Testnet (Chain ID: 10143)</span>.
+            <span className="font-mono text-foreground">Monad Testnet (Chain ID: {MONAD_CHAIN_ID})</span>.
             You can get testnet MON tokens from the{" "}
             <a
               href="https://testnet.monadexplorer.com/"
