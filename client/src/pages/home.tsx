@@ -89,15 +89,15 @@ export default function Home() {
                   </li>
                   <li className="flex gap-2">
                     <span className="font-medium text-foreground">2.</span>
-                    <span>Create your hybrid smart account using MetaMask Delegation Toolkit</span>
+                    <span>Connect your EOA wallet (MetaMask) or import a private key</span>
                   </li>
                   <li className="flex gap-2">
                     <span className="font-medium text-foreground">3.</span>
-                    <span>Deploy your smart account with your first user operation</span>
+                    <span>Use your connected wallet to interact with Monad Testnet</span>
                   </li>
                   <li className="flex gap-2">
                     <span className="font-medium text-foreground">4.</span>
-                    <span>Start voting and creating proposals with gasless transactions</span>
+                    <span>Start voting and creating proposals directly on-chain</span>
                   </li>
                 </ol>
               </CardContent>
