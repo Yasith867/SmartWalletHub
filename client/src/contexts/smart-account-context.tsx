@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useCallback, ReactNode } from "rea
 import { type WalletInfo } from "@shared/schema";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { Implementation, toMetaMaskSmartAccount } from "@metamask/delegation-toolkit";
-import { bundlerClient, estimateUserOperationGas } from "@/lib/bundler-config";
+import { bundlerClient, estimateUserOperationGas, pingBundler } from "@/lib/bundler-config";
 import { publicClient } from "@/lib/viem-config";
 import { useToast } from "@/hooks/use-toast";
 import type { PrivateKeyAccount } from "viem/accounts";
@@ -36,7 +36,6 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
     setSignerAccount(account);
     setPrivateKey(key);
 
-    // Create smart account
     const smartAcc = await toMetaMaskSmartAccount({
       client: publicClient,
       implementation: Implementation.Hybrid,
@@ -47,7 +46,6 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
 
     setSmartAccount(smartAcc);
 
-    // Check if already deployed
     const isDeployed = await smartAcc.isDeployed();
 
     return {
@@ -72,7 +70,6 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
         description: "Generating your signer account...",
       });
 
-      // Generate a new private key
       const newPrivateKey = generatePrivateKey();
       
       const { account, smartAcc, isDeployed } = await createSmartAccountFromKey(newPrivateKey);
@@ -173,11 +170,10 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
         description: "Submitting user operation to Pimlico bundler...",
       });
 
-      // Get gas estimates
+      await pingBundler();
+
       const { maxFeePerGas, maxPriorityFeePerGas } = await estimateUserOperationGas();
 
-      // Deploy with a simple self-call user operation
-      // This actually submits to the Pimlico bundler
       const userOperationHash = await bundlerClient.sendUserOperation({
         account: smartAccount,
         calls: [
@@ -196,7 +192,6 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
         description: "Waiting for deployment confirmation...",
       });
 
-      // Wait for the user operation to be included in a block
       const receipt = await bundlerClient.waitForUserOperationReceipt({
         hash: userOperationHash,
       });
@@ -210,7 +205,6 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
 
       setWalletInfo(updatedWalletInfo);
       
-      // Optional: Save to backend for tracking (non-blocking)
       try {
         await fetch("/api/smart-accounts", {
           method: "POST",
@@ -224,7 +218,6 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
           }),
         });
       } catch (err) {
-        // Non-critical - just for backend tracking
         console.warn("Failed to save to backend:", err);
       }
       
@@ -237,18 +230,22 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.error("Error deploying smart account:", err);
       let errorMessage = "Failed to deploy smart account";
-      
+
       if (err instanceof Error) {
-        if (err.message.includes("Unauthorized") || err.message.includes("401")) {
+        const msg = err.message || "";
+
+        if (msg.includes("body stream already read")) {
+          errorMessage = "Bundler returned an unexpected response. This often happens when the Pimlico RPC endpoint is unavailable or returned a non-JSON response. Check that VITE_PIMLICO_API_KEY is set and that Pimlico supports Monad Testnet. For debugging, open the console for full details.";
+        } else if (msg.includes("Unauthorized") || msg.includes("401")) {
           errorMessage = "Bundler service unavailable. Pimlico may not support Monad Testnet yet. You can still create wallets and use them once bundler support is available.";
-        } else if (err.message.includes("insufficient funds") || err.message.includes("insufficient balance")) {
+        } else if (msg.includes("insufficient funds") || msg.includes("insufficient balance")) {
           errorMessage = "Insufficient funds for deployment. Please add MON to your signer address.";
-        } else if (err.message.includes("network") || err.message.includes("fetch")) {
+        } else if (msg.includes("network") || msg.includes("fetch")) {
           errorMessage = "Network error. Please check your connection and try again.";
-        } else if (err.message.includes("bundler")) {
+        } else if (msg.includes("bundler")) {
           errorMessage = "Bundler error. The Pimlico service may be unavailable for this network.";
         } else {
-          errorMessage = err.message;
+          errorMessage = msg;
         }
       }
 
