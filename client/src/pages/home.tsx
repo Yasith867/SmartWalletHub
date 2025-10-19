@@ -3,20 +3,21 @@ import { ImportWalletDialog } from "@/components/import-wallet-dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Info, Zap, Shield, Vote } from "lucide-react";
 import { useSmartAccount } from "@/contexts/smart-account-context";
+import { MONAD_CHAIN_ID } from "@/lib/viem-config";
 
 export default function Home() {
   const { walletInfo } = useSmartAccount();
-  
+
   const features = [
     {
       icon: Shield,
-      title: "Secure Smart Accounts",
-      description: "Hybrid accounts combining EOA security with smart contract capabilities",
+      title: "Secure Accounts",
+      description: "Use your EOA (MetaMask) to interact securely with Monad Testnet",
     },
     {
       icon: Zap,
-      title: "Gasless Transactions",
-      description: "Vote and create proposals without paying gas fees using Pimlico paymaster",
+      title: "Transactions",
+      description: "Vote and create proposals on Monad Testnet",
     },
     {
       icon: Vote,
