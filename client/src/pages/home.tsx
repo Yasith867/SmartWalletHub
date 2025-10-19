@@ -32,7 +32,7 @@ export default function Home() {
         {/* Hero Section */}
         <div className="max-w-3xl mx-auto text-center mb-12 space-y-4">
           <h2 className="text-4xl md:text-5xl font-semibold tracking-tight">
-            Connect Your Wallet
+            Monad Governance DApp (Testnet)
           </h2>
           <p className="text-lg text-muted-foreground">
             Get started with hybrid smart accounts on Monad Testnet. Enable gasless
