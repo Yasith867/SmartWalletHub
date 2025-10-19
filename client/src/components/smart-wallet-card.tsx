@@ -209,8 +209,7 @@ export function SmartWalletCard() {
                       <strong>Next Step:</strong> Deploy your smart account to start using it.
                     </p>
                     <p className="text-xs">
-                      Note: Bundler deployment via Pimlico may not be available yet for Monad Testnet.
-                      Your wallet is created and can be imported later when bundler support is ready.
+                      Note: This app now uses your EOA (MetaMask or imported private key) to interact directly with Monad Testnet.
                     </p>
                   </AlertDescription>
                 </Alert>
