@@ -202,6 +202,8 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
         isLoading,
         error,
         privateKey,
+        signer,
+        provider,
         createSmartAccount,
         deploySmartAccount,
         resetWallet,
