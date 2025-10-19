@@ -1,11 +1,8 @@
 import { createContext, useContext, useState, useCallback, ReactNode } from "react";
 import { type WalletInfo } from "@shared/schema";
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { Implementation, toMetaMaskSmartAccount } from "@metamask/delegation-toolkit";
-import { bundlerClient, estimateUserOperationGas, pingBundler } from "@/lib/bundler-config";
-import { publicClient } from "@/lib/viem-config";
+import { ethers } from "ethers";
+import { provider as defaultProvider, MONAD_CHAIN_ID } from "@/lib/viem-config";
 import { useToast } from "@/hooks/use-toast";
-import type { PrivateKeyAccount } from "viem/accounts";
 
 interface SmartAccountContextType {
   walletInfo: WalletInfo | null;
@@ -27,111 +24,89 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [privateKey, setPrivateKey] = useState<string | null>(null);
-  const [smartAccount, setSmartAccount] = useState<any>(null);
-  const [signerAccount, setSignerAccount] = useState<PrivateKeyAccount | null>(null);
+  const [signer, setSigner] = useState<ethers.Signer | null>(null);
+  const [provider, setProvider] = useState<ethers.JsonRpcProvider | ethers.BrowserProvider | null>(defaultProvider as any);
   const { toast } = useToast();
 
-  const createSmartAccountFromKey = async (key: string) => {
-    const account = privateKeyToAccount(key as `0x${string}`);
-    setSignerAccount(account);
-    setPrivateKey(key);
-
-    const smartAcc = await toMetaMaskSmartAccount({
-      client: publicClient,
-      implementation: Implementation.Hybrid,
-      deployParams: [account.address, [], [], []],
-      deploySalt: "0x0000000000000000000000000000000000000000000000000000000000000000",
-      signer: { account },
-    });
-
-    setSmartAccount(smartAcc);
-
-    const isDeployed = await smartAcc.isDeployed();
-
-    return {
-      account,
-      smartAcc,
-      isDeployed,
-    };
-  };
-
+  // Connect using MetaMask (recommended)
   const createSmartAccount = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
-      
-      setWalletInfo({
-        signerAddress: "",
-        status: "creating",
-      });
 
-      toast({
-        title: "Creating Smart Account",
-        description: "Generating your signer account...",
-      });
+      setWalletInfo({ signerAddress: "", status: "connecting" });
 
-      const newPrivateKey = generatePrivateKey();
-      
-      const { account, smartAcc, isDeployed } = await createSmartAccountFromKey(newPrivateKey);
+      if (typeof (window as any).ethereum === "undefined") {
+        throw new Error("MetaMask not detected. Please install MetaMask or use the Import Wallet option.");
+      }
+
+      // Request accounts from MetaMask
+      const browserProvider = new ethers.BrowserProvider((window as any).ethereum);
+      await browserProvider.send("eth_requestAccounts", []);
+      const signerInstance = await browserProvider.getSigner();
+      const address = await signerInstance.getAddress();
+
+      setSigner(signerInstance);
+      setProvider(browserProvider as any);
 
       const newWalletInfo: WalletInfo = {
-        signerAddress: account.address,
-        smartAccountAddress: smartAcc.address,
-        status: isDeployed ? "deployed" : "not_created",
-      };
+        signerAddress: address,
+        smartAccountAddress: undefined,
+        status: "connected",
+      } as any;
 
       setWalletInfo(newWalletInfo);
       setIsLoading(false);
 
       toast({
-        title: "Smart Account Created",
-        description: isDeployed 
-          ? "Your smart account is already deployed!"
-          : "Save your private key securely before deploying!",
+        title: "Wallet Connected",
+        description: `Connected to ${address}`,
       });
     } catch (err) {
-      console.error("Error creating smart account:", err);
-      const errorMessage = err instanceof Error ? err.message : "Failed to create smart account";
+      console.error("Error connecting wallet:", err);
+      const errorMessage = err instanceof Error ? err.message : "Failed to connect wallet";
       setError(errorMessage);
-      setWalletInfo({
-        signerAddress: "",
-        status: "error",
-        error: errorMessage,
-      });
       setIsLoading(false);
 
       toast({
         variant: "destructive",
-        title: "Error Creating Account",
+        title: "Connection Failed",
         description: errorMessage,
       });
     }
   }, [toast]);
 
+  // Import a raw private key and connect to the configured RPC
   const importPrivateKey = useCallback(async (key: string) => {
     try {
       setIsLoading(true);
       setError(null);
 
-      toast({
-        title: "Importing Wallet",
-        description: "Restoring your smart account...",
-      });
+      const trimmed = key.trim();
+      if (!trimmed.startsWith("0x") || trimmed.length !== 66) {
+        throw new Error("Invalid private key format. Must start with 0x followed by 64 hex characters.");
+      }
 
-      const { account, smartAcc, isDeployed } = await createSmartAccountFromKey(key);
+      const rpcProvider = defaultProvider as any;
+      const wallet = new ethers.Wallet(trimmed, rpcProvider as any);
+      const address = await wallet.getAddress();
+
+      setPrivateKey(trimmed);
+      setSigner(wallet as any);
+      setProvider(rpcProvider as any);
 
       const newWalletInfo: WalletInfo = {
-        signerAddress: account.address,
-        smartAccountAddress: smartAcc.address,
-        status: isDeployed ? "deployed" : "not_created",
-      };
+        signerAddress: address,
+        smartAccountAddress: undefined,
+        status: "connected",
+      } as any;
 
       setWalletInfo(newWalletInfo);
       setIsLoading(false);
 
       toast({
         title: "Wallet Imported",
-        description: "Your smart account has been restored.",
+        description: `Imported address ${address}`,
       });
     } catch (err) {
       console.error("Error importing private key:", err);
@@ -144,67 +119,42 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
         title: "Import Failed",
         description: errorMessage,
       });
+      throw err;
     }
   }, [toast]);
 
+  // Deploy equivalent: make a simple 0-value transaction to self to verify network and create an on-chain tx
   const deploySmartAccount = useCallback(async () => {
-    if (!smartAccount || !signerAccount) {
-      const errorMsg = "Smart account not created yet. Please create one first.";
+    if (!signer) {
+      const errorMsg = "Wallet not connected. Please connect via MetaMask or import a private key.";
       setError(errorMsg);
-      toast({
-        variant: "destructive",
-        title: "Cannot Deploy",
-        description: errorMsg,
-      });
+      toast({ variant: "destructive", title: "Cannot Send Transaction", description: errorMsg });
       return;
     }
 
     try {
       setIsLoading(true);
       setError(null);
-      
-      setWalletInfo(prev => prev ? { ...prev, status: "deploying" } : null);
 
-      toast({
-        title: "Deploying Smart Account",
-        description: "Submitting user operation to Pimlico bundler...",
-      });
+      toast({ title: "Sending transaction", description: "Submitting a test transaction to the network..." });
 
-      await pingBundler();
+      // send 0 ETH to self to create a transaction
+      const tx = await signer.sendTransaction({ to: await signer.getAddress(), value: 0 });
 
-      const { maxFeePerGas, maxPriorityFeePerGas } = await estimateUserOperationGas();
+      toast({ title: "Transaction Submitted", description: `Hash: ${tx.hash}` });
 
-      const userOperationHash = await bundlerClient.sendUserOperation({
-        account: smartAccount,
-        calls: [
-          {
-            to: smartAccount.address,
-            value: 0n,
-            data: "0x",
-          },
-        ],
-        maxFeePerGas,
-        maxPriorityFeePerGas,
-      });
-
-      toast({
-        title: "User Operation Submitted",
-        description: "Waiting for deployment confirmation...",
-      });
-
-      const receipt = await bundlerClient.waitForUserOperationReceipt({
-        hash: userOperationHash,
-      });
+      const receipt = await tx.wait();
 
       const updatedWalletInfo: WalletInfo = {
-        signerAddress: walletInfo?.signerAddress || signerAccount.address,
-        smartAccountAddress: smartAccount.address,
+        signerAddress: walletInfo?.signerAddress || (await signer.getAddress()),
+        smartAccountAddress: undefined,
         status: "deployed",
-        deploymentTxHash: receipt.receipt.transactionHash,
-      };
+        deploymentTxHash: receipt.transactionHash,
+      } as any;
 
       setWalletInfo(updatedWalletInfo);
-      
+
+      // Save to backend for tracking (non-blocking)
       try {
         await fetch("/api/smart-accounts", {
           method: "POST",
@@ -215,67 +165,32 @@ export function SmartAccountProvider({ children }: { children: ReactNode }) {
             isDeployed: true,
             deploymentTxHash: updatedWalletInfo.deploymentTxHash,
             createdAt: Date.now(),
+            chainId: MONAD_CHAIN_ID,
           }),
         });
       } catch (err) {
         console.warn("Failed to save to backend:", err);
       }
-      
-      setIsLoading(false);
 
-      toast({
-        title: "✓ Deployment Successful!",
-        description: "Your smart account is now deployed on Monad Testnet.",
-      });
+      setIsLoading(false);
+      toast({ title: "✓ Transaction Confirmed", description: `Tx: ${receipt.transactionHash}` });
     } catch (err) {
-      console.error("Error deploying smart account:", err);
-      let errorMessage = "Failed to deploy smart account";
-
-      if (err instanceof Error) {
-        const msg = err.message || "";
-
-        if (msg.includes("body stream already read")) {
-          errorMessage = "Bundler returned an unexpected response. This often happens when the Pimlico RPC endpoint is unavailable or returned a non-JSON response. Check that VITE_PIMLICO_API_KEY is set and that Pimlico supports Monad Testnet. For debugging, open the console for full details.";
-        } else if (msg.includes("Unauthorized") || msg.includes("401")) {
-          errorMessage = "Bundler service unavailable. Pimlico may not support Monad Testnet yet. You can still create wallets and use them once bundler support is available.";
-        } else if (msg.includes("insufficient funds") || msg.includes("insufficient balance")) {
-          errorMessage = "Insufficient funds for deployment. Please add MON to your signer address.";
-        } else if (msg.includes("network") || msg.includes("fetch")) {
-          errorMessage = "Network error. Please check your connection and try again.";
-        } else if (msg.includes("bundler")) {
-          errorMessage = "Bundler error. The Pimlico service may be unavailable for this network.";
-        } else {
-          errorMessage = msg;
-        }
-      }
-
+      console.error("Error sending transaction:", err);
+      const errorMessage = err instanceof Error ? err.message : "Failed to send transaction";
       setError(errorMessage);
-      setWalletInfo(prev => prev ? {
-        ...prev,
-        status: "error",
-        error: errorMessage,
-      } : null);
       setIsLoading(false);
-
-      toast({
-        variant: "destructive",
-        title: "Deployment Failed",
-        description: errorMessage,
-      });
+      toast({ variant: "destructive", title: "Transaction Failed", description: errorMessage });
     }
-  }, [smartAccount, signerAccount, walletInfo, toast]);
+  }, [signer, walletInfo, toast]);
 
   const resetWallet = useCallback(() => {
     setWalletInfo(null);
-    setSmartAccount(null);
-    setSignerAccount(null);
+    setSigner(null);
+    setProvider(defaultProvider as any);
     setPrivateKey(null);
     setError(null);
-    
-    toast({
-      title: "Wallet Reset",
-      description: "You can now create a new smart account.",
-    });
+
+    toast({ title: "Wallet Reset", description: "You can now connect or import a different wallet." });
   }, [toast]);
 
   return (
