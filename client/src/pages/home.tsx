@@ -18,7 +18,7 @@ export default function Home() {
   };
 
   return (
-    <div onMouseMove={handleMouseMove} style={{ minHeight: 'calc(100vh - 4rem)' }} className="text-white relative overflow-hidden">
+    <div onMouseMove={handleMouseMove} style={{ minHeight: 'calc(100vh - 4rem)' }} className="relative overflow-hidden">
       <div className="dynamic-bg" />
       <div className="min-h-screen flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-3xl">
